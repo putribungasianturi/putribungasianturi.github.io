@@ -1,0 +1,159 @@
+from pathlib import Path
+
+html = r'''<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EkspresiKu — Deteksi Ekspresi Wajah</title>
+<style>
+:root{--ink:#20233a;--muted:#70758c;--purple:#6957d8;--pink:#ff8fb3;--card:#fff;--bg:#f5f4ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:radial-gradient(circle at 10% 0%,#ffe8f1,transparent 34%),radial-gradient(circle at 100% 20%,#e4e0ff,transparent 35%),var(--bg);min-height:100vh;padding:24px}
+main{max-width:1000px;margin:auto}.hero{text-align:center;padding:22px 12px 28px}.hero h1{font-size:clamp(2rem,5vw,3.2rem);margin:8px 0;color:#5143b4}.hero p{color:var(--muted);margin:0}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.8fr);gap:20px}.card{background:var(--card);border:1px solid #e8e5fa;border-radius:24px;padding:20px;box-shadow:0 12px 35px #5143b414}
+.video-wrap{position:relative;background:#17172a;border-radius:18px;overflow:hidden;min-height:260px;aspect-ratio:4/3;display:grid;place-items:center}
+video,canvas{position:absolute;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}canvas{pointer-events:none}.placeholder{color:#d8d5ee;text-align:center;padding:25px}.placeholder .big{font-size:4rem}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}.btn{border:0;border-radius:14px;padding:12px 17px;font-weight:700;cursor:pointer;background:#eeeaff;color:#5143b4}.btn.primary{background:var(--purple);color:white}.btn:disabled{opacity:.5;cursor:not-allowed}
+.status{font-size:.9rem;color:var(--muted);margin-top:12px;min-height:22px}.result{text-align:center;padding:16px 8px 20px}.emoji{font-size:5rem;line-height:1.2}.emotion{font-size:1.65rem;font-weight:800;margin:8px 0 2px}.confidence{color:var(--muted);font-size:.95rem}.meter{height:10px;border-radius:99px;background:#eeeefa;overflow:hidden;margin:14px 0}.meter span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--purple),var(--pink));transition:width .25s}
+.toggles{display:grid;gap:12px;margin-top:18px}.toggle{display:flex;align-items:center;justify-content:space-between;padding:12px;background:#f8f7ff;border-radius:13px;font-size:.95rem}.toggle input{width:19px;height:19px;accent-color:var(--purple)}
+h2{font-size:1.1rem;margin:0 0 10px}.note{font-size:.85rem;line-height:1.5;color:var(--muted);margin:15px 0 0}.legend{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-top:12px}.legend div{background:#f8f7ff;padding:10px;border-radius:12px;font-size:.9rem}
+footer{text-align:center;color:var(--muted);font-size:.8rem;margin:22px 0 5px}
+@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}.hero{padding-top:10px}.card{padding:15px}}
+</style>
+</head>
+<body>
+<main>
+<header class="hero">
+  <div style="font-size:2rem">🎭 📸 ✨</div>
+  <h1>EkspresiKu</h1>
+  <p>Kenali ekspresi wajah melalui kamera secara langsung</p>
+</header>
+<section class="layout">
+  <div class="card">
+    <h2>📷 Kamera</h2>
+    <div class="video-wrap">
+      <video id="video" autoplay muted playsinline hidden></video>
+      <canvas id="overlay" hidden></canvas>
+      <div class="placeholder" id="placeholder"><div class="big">😊</div><b>Kamera belum aktif</b><br><small>Tekan tombol “Mulai Deteksi”</small></div>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="start">▶ Mulai Deteksi</button>
+      <button class="btn" id="stop" disabled>■ Berhenti</button>
+    </div>
+    <div class="status" id="status" role="status">Siap. Izinkan akses kamera saat diminta.</div>
+    <p class="note">Model deteksi akan dimuat dari internet saat pertama kali digunakan. Pastikan koneksi internet aktif dan gunakan browser yang mendukung kamera (disarankan Chrome).</p>
+  </div>
+  <aside class="card">
+    <h2>✨ Hasil Deteksi</h2>
+    <div class="result" aria-live="polite">
+      <div class="emoji" id="emoji">🤔</div>
+      <div class="emotion" id="emotion">Menunggu wajah…</div>
+      <div class="confidence" id="confidence">Arahkan wajah ke kamera</div>
+      <div class="meter"><span id="meter"></span></div>
+    </div>
+    <h2>🔊 Pengaturan Suara</h2>
+    <div class="toggles">
+      <label class="toggle">Bacakan hasil <input id="voice" type="checkbox" checked></label>
+      <label class="toggle">Efek suara <input id="sound" type="checkbox" checked></label>
+    </div>
+    <div class="controls"><button class="btn" id="test">🔔 Tes Suara</button></div>
+    <h2 style="margin-top:22px">Panduan Emoticon</h2>
+    <div class="legend">
+      <div>😊 Bahagia</div><div>😄 Senang</div>
+      <div>😢 Sedih</div><div>😭 Indikasi menangis</div>
+      <div>😐 Netral</div><div>😮 Terkejut</div>
+    </div>
+    <p class="note">“Menangis” ditampilkan sebagai indikasi dari ekspresi sedih yang kuat, bukan deteksi air mata secara langsung.</p>
+  </aside>
+</section>
+<footer>EkspresiKu • Pemrosesan dilakukan di browser. Video tidak dikirim atau disimpan oleh aplikasi ini.</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('video'), canvas=$('overlay'), ctx=canvas.getContext('2d');
+let stream=null, running=false, loopTimer=null, lastSpoken='', lastSpokenAt=0, modelsReady=false;
+const MODEL_URL='https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
+const expressions=[
+ ['happy','😊','Bahagia'],['sad','😢','Sedih'],['angry','😠','Marah'],
+ ['fearful','😨','Takut'],['disgusted','🤢','Jijik'],['surprised','😮','Terkejut'],
+ ['neutral','😐','Netral']
+];
+function resetResult(msg='Menunggu wajah…'){
+ $('emoji').textContent='🤔';$('emotion').textContent=msg;$('confidence').textContent='Arahkan wajah ke kamera';$('meter').style.width='0%';
+}
+function speak(text){
+ if(!$('voice').checked || !('speechSynthesis' in window))return;
+ const now=Date.now();if(text===lastSpoken && now-lastSpokenAt<5000)return;
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='id-ID';u.rate=1; speechSynthesis.speak(u);lastSpoken=text;lastSpokenAt=now;
+}
+function beep(){
+ if(!$('sound').checked)return;
+ try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const a=new AC(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=660;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.22);o.start();o.stop(a.currentTime+.23);o.onended=()=>a.close();}catch(e){}
+}
+function classify(expressions){
+ const sorted=Object.entries(expressions).sort((a,b)=>b[1]-a[1]),[key,score]=sorted[0];
+ let label,emoji;
+ if(key==='happy'){label=score>.78?'Senang':'Bahagia';emoji=score>.78?'😄':'😊';}
+ else if(key==='sad' && score>.72){label='Indikasi menangis';emoji='😭';}
+ else {const found=expressions.find(x=>x[0]===key);label=found[2];emoji=found[1];}
+ return {label,emoji,score,key};
+}
+async function loadModels(){
+ if(modelsReady)return;
+ $('status').textContent='Memuat model deteksi wajah…';
+ await Promise.all([
+  faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+  faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
+ ]);
+ modelsReady=true;
+}
+async function detect(){
+ if(!running)return;
+ if(video.readyState>=2){
+  const size={width:video.videoWidth,height:video.videoHeight};
+  if(canvas.width!==size.width||canvas.height!==size.height){canvas.width=size.width;canvas.height=size.height;}
+  const result=await faceapi.detectAllFaces(video,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.45})).withFaceExpressions();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(result.length){
+   const best=result.sort((a,b)=>b.detection.score-a.detection.score)[0],box=best.detection.box;
+   ctx.strokeStyle='#8fffd0';ctx.lineWidth=4;ctx.strokeRect(box.x,box.y,box.width,box.height);
+   const r=classify(best.expressions),pct=Math.round(r.score*100);
+   $('emoji').textContent=r.emoji;$('emotion').textContent=r.label;$('confidence').textContent='Keyakinan model: '+pct+'%';
+   $('meter').style.width=pct+'%';
+   if(pct>=55 && r.key!=='neutral' && r.label!==lastSpoken){speak('Ekspresi terdeteksi: '+r.label);beep();}
+  }else resetResult('Wajah belum terdeteksi');
+ }
+ loopTimer=setTimeout(detect,350);
+}
+async function start(){
+ $('start').disabled=true;
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Browser tidak mendukung akses kamera. Gunakan HTTPS atau localhost.');
+  await loadModels();
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+  video.srcObject=stream;await video.play();video.hidden=false;canvas.hidden=false;$('placeholder').hidden=true;
+  running=true;$('stop').disabled=false;$('status').textContent='Kamera aktif. Silakan tunjukkan ekspresi wajah.';
+  detect();
+ }catch(e){
+  $('status').textContent='Tidak dapat memulai: '+(e.message||e);
+  $('start').disabled=false;
+ }
+}
+function stop(){
+ running=false;clearTimeout(loopTimer);
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+ video.srcObject=null;video.hidden=true;canvas.hidden=true;$('placeholder').hidden=false;
+ ctx.clearRect(0,0,canvas.width,canvas.height);$('start').disabled=false;$('stop').disabled=true;
+ $('status').textContent='Deteksi dihentikan.';resetResult();
+ if('speechSynthesis' in window)speechSynthesis.cancel();
+}
+$('start').addEventListener('click',start);$('stop').addEventListener('click',stop);
+$('test').addEventListener('click',()=>{beep();if($('voice').checked)speak('Halo! Suara EkspresiKu berfungsi.');});
+window.addEventListener('beforeunload',stop);
+</script>
+</body>
+</html>'''
+path = Path("/mnt/data/ekspresiku.html")
+path.write_text(html, encoding="utf-8")
+print(f"Created: {path} ({path.stat().st_size} bytes)")
